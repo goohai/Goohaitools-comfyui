@@ -24,7 +24,7 @@ class GH_18x6_Layout:
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
     FUNCTION = "layout_images"
-    CATEGORY = "孤海定制/排版"
+    CATEGORY = "💧孤海工具箱/排版"
     
     def mm_to_pixels(self, mm, dpi):
         """将毫米转换为像素"""

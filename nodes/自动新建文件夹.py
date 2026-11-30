@@ -19,7 +19,7 @@ class GuHaiCreateAutoFolder:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("output_path",)
     FUNCTION = "create_folder"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/文件"
 
     def get_separator(self, path_str):
         """根据路径字符串确定分隔符"""

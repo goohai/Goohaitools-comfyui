@@ -15,7 +15,7 @@ class RotateImageNode:
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("旋转后图像",)
     FUNCTION = "rotate_image"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
     DESCRIPTION = "孤海-图像旋转节点"
 
     def rotate_image(self, image, 旋转角度):

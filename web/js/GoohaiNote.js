@@ -181,6 +181,7 @@ class TextEditorBaseNode extends LGraphNode {
     static setUp() {
         if (!this.registered) {
             LiteGraph.registerNodeType(this.type, this);
+            this.category = "💧孤海工具箱/注释";
             this.registered = true;
         }
     }
@@ -216,6 +217,8 @@ class TextEditorNode extends TextEditorBaseNode {
         this.editTextarea = null;
         this.linkAreas = [];
     }
+
+    drawBadges() { }
 
     drawMultilineText(ctx, text, maxWidth, lineHeight) {
         this.linkAreas = [];

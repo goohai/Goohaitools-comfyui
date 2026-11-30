@@ -290,7 +290,7 @@ class IDCardCorrectionAndComposition:
 
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "process"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/证件照"
 
     def process(self, front_image, front_mask, 
                 back_image=None, back_mask=None,

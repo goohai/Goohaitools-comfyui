@@ -31,7 +31,6 @@ function addStyles() {
         .gh-display-text{display:flex;flex-direction:column;gap:10px;margin:0;padding-right:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-family:inherit;line-height:1.5;}
         .gh-display-text.gh-display-single{display:block;}
         .gh-display-first-line{display:block;padding-right:0;}
-        .gh-display-rest-line{display:block;}
         .gh-display-batch{display:block;padding:8px;border-radius:0;margin:0;background:rgba(125,137,151,.06);}
         .gh-display-media{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:0;padding:0;}
         .gh-display-media:empty{display:none;}
@@ -524,18 +523,11 @@ function renderPreview(node, payload) {
         });
     } else {
         state.toolbar.hidden = !isText;
-        const lines = String(batchTexts[0]).split("\n");
         state.text.classList.toggle("gh-display-single", true);
         const firstLine = document.createElement("span");
         firstLine.className = "gh-display-first-line";
-        setPreviewText(firstLine, lines.shift() || "", payload?.type === "BOOLEAN");
+        setPreviewText(firstLine, String(batchTexts[0]), payload?.type === "BOOLEAN");
         state.text.append(firstLine);
-        if (lines.length) {
-            const rest = document.createElement("span");
-            rest.className = "gh-display-rest-line";
-            rest.textContent = "\n" + lines.join("\n");
-            state.text.append(rest);
-        }
     }
     state.text.hidden = hasMedia;
     state.toolbar.hidden = !isText || batchTexts.length > 1;

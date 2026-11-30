@@ -3,7 +3,7 @@ import comfy.utils
 
 class GuHaiParameterSummary:
     FUNCTION = "get_params"    
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
     RETURN_TYPES = ("BOOLEAN", "BOOLEAN", "FLOAT", "FLOAT")
     RETURN_NAMES = ("布尔1", "布尔2", "浮点1", "浮点2")
     

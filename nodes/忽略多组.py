@@ -7,7 +7,7 @@ class IgnoreGroupsGuHai:
 
     RETURN_TYPES = ()
     FUNCTION = "execute"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
     OUTPUT_NODE = True
 
     def execute(self):

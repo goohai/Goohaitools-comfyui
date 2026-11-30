@@ -32,7 +32,7 @@ class ImageMaskPreview_Guhai:
 
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "preview"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
     DESCRIPTION = "输入一张图像和遮罩批次，在图像上叠加每个遮罩区域的颜色和对应序号，可自定义叠加颜色和不透明度"
 
 

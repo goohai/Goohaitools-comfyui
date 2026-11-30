@@ -65,7 +65,7 @@ class GoohaiRatioAndResolution:
     RETURN_TYPES = ("STRING", "INT", "INT")
     RETURN_NAMES = ("比例", "宽度", "高度")
     FUNCTION = "calculate"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
 
     @staticmethod
     def _image_size(图像):

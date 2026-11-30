@@ -42,7 +42,7 @@ class 孤海_kontext生图比例:
     RETURN_TYPES = ("INT", "INT")
     RETURN_NAMES = ("宽度", "高度")
     FUNCTION = "calculate_size"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
 
     def calculate_size(self, 宽度, 高度, 选择尺寸):
         size_map = {

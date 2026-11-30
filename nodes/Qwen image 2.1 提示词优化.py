@@ -290,7 +290,7 @@ class QwenImagePromptOptimizer:
     RETURN_TYPES = ("STRING", "STRING", "BOOLEAN")
     RETURN_NAMES = ("prompt", "json", "是否反推")
     FUNCTION = "optimize"
-    CATEGORY = "孤海工具箱/提示词"
+    CATEGORY = "💧孤海工具箱/提示词"
 
     @classmethod
     def IS_CHANGED(cls, 种子值=0, **kwargs):

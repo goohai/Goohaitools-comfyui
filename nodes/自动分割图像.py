@@ -52,7 +52,7 @@ def auto_crop_image(image):
     return img.crop((left, top, right+1, bottom+1))
 
 class GuHaiAutoImageSplit:
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("分割图像",)
     FUNCTION = "split_image"

@@ -17,7 +17,7 @@ class MaskAlign:
     
     RETURN_TYPES = ("MASK",)
     FUNCTION = "align_mask"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
     DESCRIPTION = "孤海-遮罩对齐"
 
     def align_mask(self, 遮罩, 水平对齐, 垂直对齐, 合并BBOX, 参考遮罩=None):

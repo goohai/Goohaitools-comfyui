@@ -15,7 +15,7 @@ class AlignMaskCenter:
     RETURN_TYPES = ("MASK",)
     RETURN_NAMES = ("对齐遮罩",)
     FUNCTION = "align"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
 
     def align(self, 主体遮罩, 参考遮罩):
         # 有效性检查

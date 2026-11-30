@@ -22,7 +22,7 @@ class GHFloatSliderNode:
 
     RETURN_TYPES = ("FLOAT",)
     RETURN_NAMES = ("浮点",)
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/数值"
     FUNCTION = "get_value"
 
     def get_value(self, 数值):  
@@ -50,7 +50,7 @@ class GHFloatSliderNode0To2:
 
     RETURN_TYPES = ("FLOAT",)
     RETURN_NAMES = ("浮点",)
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/数值"
     FUNCTION = "get_value"
 
     def get_value(self, 数值):  

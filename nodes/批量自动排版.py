@@ -62,7 +62,7 @@ class GH_BatchLayout:
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("图像", "完成报告")
     FUNCTION = "process"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/排版"
 
     def process(self, **kwargs):
         参数 = self.预处理参数(kwargs)

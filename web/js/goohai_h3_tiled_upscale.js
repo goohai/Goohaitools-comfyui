@@ -5,6 +5,48 @@ const UPSCALE_TYPE = "Minimax H3 图像高清修复 分块";
 const INTERNAL_NODE_TYPES = new Set(["H3TiledEncodeGH", "H3TiledSampleGH", "H3TiledFinishGH"]);
 const upscaleNodes = new Set();
 const PROMPT_MIN_HEIGHT = 64;
+const patchedPrimitiveTypes = new WeakSet();
+
+function installModelConnectionMenus() {
+    const canvas = app.canvas;
+    const original = canvas.showConnectionMenu;
+    canvas.showConnectionMenu = function (options) {
+        const node = options?.nodeTo;
+        if ((node?.comfyClass || node?.type) !== UPSCALE_TYPE) return original.apply(this, arguments);
+        const input = options.slotTo;
+        const slot = typeof input === "object" ? input
+            : node.inputs?.[typeof input === "number" ? input : node.findInputSlot(input)];
+        const loader = { 模型: ["MODEL", "UNETLoader"], CLIP: ["CLIP", "CLIPLoader"], VAE: ["VAE", "VAELoader"] }[slot?.name];
+        if (!loader) return original.apply(this, arguments);
+        const [type, nodeType] = loader;
+        const key = `COMBO,${type}`;
+        const defaults = LiteGraph.slot_types_default_in;
+        const entries = [nodeType];
+        for (const value of [defaults[type], defaults[key], defaults.COMBO]) {
+            for (const entry of Array.isArray(value) ? value : value ? [value] : []) {
+                const name = typeof entry === "string" ? entry : entry.node;
+                if (!entries.some((item) => (typeof item === "string" ? item : item.node) === name)) entries.push(entry);
+            }
+        }
+        defaults[key] = entries;
+        return original.call(this, { ...options, slotTo: { ...slot, type: key } });
+    };
+}
+
+function patchPrimitiveNodeType(nodeType) {
+    if (!nodeType?.prototype || patchedPrimitiveTypes.has(nodeType)) return;
+    const createWidget = nodeType.prototype._createWidget;
+    if (typeof createWidget !== "function") return;
+    nodeType.prototype._createWidget = function (inputData, node, widgetName, recreating) {
+        if ((node.comfyClass || node.type) === UPSCALE_TYPE &&
+            ["模型", "CLIP", "VAE"].includes(widgetName) &&
+            typeof inputData[0] === "string" && inputData[0].split(",").includes("COMBO")) {
+            inputData = ["COMBO", inputData[1]];
+        }
+        return createWidget.call(this, inputData, node, widgetName, recreating);
+    };
+    patchedPrimitiveTypes.add(nodeType);
+}
 
 const passThroughStyle = document.createElement("style");
 passThroughStyle.textContent = `
@@ -343,9 +385,12 @@ app.registerExtension({
     },
     nodeCreated(node) {
         // Core creates schema widgets after onNodeCreated; nodeCreated runs after them.
+        if (node.type === "PrimitiveNode") patchPrimitiveNodeType(node.constructor);
         if ((node.comfyClass || node.type) === UPSCALE_TYPE) installUpscaleStatus(node);
     },
     setup() {
+        installModelConnectionMenus();
+        patchPrimitiveNodeType(globalThis.LiteGraph?.registered_node_types?.PrimitiveNode);
         let loraTap = null;
         let hoveredLoraButton = null;
         let hoverFrame = null;

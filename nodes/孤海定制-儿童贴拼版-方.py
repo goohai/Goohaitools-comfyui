@@ -25,7 +25,7 @@ class ChildPhotoLayoutNode:
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
     FUNCTION = "layout_images"
-    CATEGORY = "孤海定制"
+    CATEGORY = "💧孤海工具箱/排版"
 
     def cm_to_px(self, cm):
         return int(cm * self.dpi / 2.54 + 0.5)

@@ -39,7 +39,7 @@ class GuhaiBatchProgress:
 
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "generate_progress"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
 
     def generate_progress(self, total, current, background_color, progress_color, text_color, font_size, font_name):
         # 创建画布

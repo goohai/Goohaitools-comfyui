@@ -21,7 +21,7 @@ class 孤海遮罩模糊生长按比例:
     RETURN_TYPES = ("MASK", "MASK")
     RETURN_NAMES = ("遮罩", "反转遮罩")
     FUNCTION = "处理"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
 
     def 处理(self, 遮罩, 生长百分比, 模糊百分比, 填充孔洞, 圆角模式):
         # 转换张量为numpy数组

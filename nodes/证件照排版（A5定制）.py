@@ -40,7 +40,7 @@ class GuHaiIDPhotoLayout:
     RETURN_TYPES = ("IMAGE", "STRING")
     RETURN_NAMES = ("排版图像", "尺寸名")
     FUNCTION = "layout_photos"
-    CATEGORY = "孤海定制"
+    CATEGORY = "💧孤海工具箱/证件照"
 
     def cm_to_pixel(self, cm, dpi):
         """将厘米转换为像素"""

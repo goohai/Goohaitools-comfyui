@@ -32,7 +32,7 @@ class ExtractDominantColor:
     RETURN_TYPES = ("STRING",)  # 显式声明单一输出
     RETURN_NAMES = ("主色HEX",)
     FUNCTION = "extract_color"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/颜色"
 
     def extract_color(self, image, 降采样系数, 颜色容差):
         # 多版本张量处理兼容

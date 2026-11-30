@@ -12,7 +12,7 @@ class BoolGuHai:
     RETURN_TYPES = ("BOOLEAN",)
     RETURN_NAMES = ("布尔",)
     FUNCTION = "execute"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
 
     def execute(self, 开关):
         return (开关,)

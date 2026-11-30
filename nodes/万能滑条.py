@@ -33,7 +33,7 @@ class GoohaiUniversalSlider:
     RETURN_TYPES = (any_type,)
     RETURN_NAMES = ("*",)
     FUNCTION     = "execute"
-    CATEGORY     = "孤海工具箱"
+    CATEGORY     = "💧孤海工具箱/数值"
 
     def execute(self, 值, output_type="float"):
         processed_value = round(值, 10)

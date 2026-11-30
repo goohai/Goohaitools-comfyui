@@ -69,7 +69,7 @@ class ChildrenCollageNode:
     
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "layout_images"
-    CATEGORY = "孤海定制"
+    CATEGORY = "💧孤海工具箱/排版"
     
     def layout_images(self, image, 版式, 保留透明通道, 文件名, 保存路径):
         # 只取批次中的第一张图像

@@ -327,16 +327,19 @@ class MinimaxH3图像高清修复分块(io.ComfyNode):
         loras = ["无", *folder_paths.get_filename_list("loras")]
         return io.Schema(
             node_id="Minimax H3 图像高清修复 分块",
-            category="孤海工具箱/图像",
+            category="💧孤海工具箱/图像",
             description="MiniMax H3 Image 分块高清修复。参考VAE短边默认1024，可选择尺寸或跟随分块；至少256像素重叠，中心96像素羽化；逐块对齐并还原颜色。",
             inputs=[
                 io.Image.Input("图像", raw_link=True),
-                io.Combo.Input("模型", options=models, socketless=True,
-                               default=_model_default(models, "minimax_h3_image_pruned_int8_convrot.safetensors")),
-                io.Combo.Input("CLIP", options=clips, socketless=True,
-                               default=_model_default(clips, "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors")),
-                io.Combo.Input("VAE", options=vaes, socketless=True,
-                               default=_model_default(vaes, "minimax_h3_image_vae_fp16.safetensors")),
+                io.MultiType.Input(io.Combo.Input("模型", options=models,
+                                   default=_model_default(models, "minimax_h3_image_pruned_int8_convrot.safetensors")),
+                                   [io.Model], tooltip="连接时替换主模型，并叠加本节点已启用的 LoRA；关闭全部 LoRA 时仅使用接入的模型。"),
+                io.MultiType.Input(io.Combo.Input("CLIP", options=clips,
+                                   default=_model_default(clips, "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors")),
+                                   [io.Clip], tooltip="连接外部 CLIP 时使用外部编码器，断开后使用下拉选择。"),
+                io.MultiType.Input(io.Combo.Input("VAE", options=vaes,
+                                   default=_model_default(vaes, "minimax_h3_image_vae_fp16.safetensors")),
+                                   [io.Vae], tooltip="连接外部 VAE 时使用外部 VAE，断开后使用下拉选择。"),
                 io.Combo.Input("LoRA", options=loras,
                                default=_model_default(loras, "minimax-H3-image-高清放大_GH.safetensors"), socketless=True),
                 io.Float.Input("LoRA强度", default=1.0, min=-100.0, max=100.0, step=0.01,
@@ -365,7 +368,7 @@ class MinimaxH3图像高清修复分块(io.ComfyNode):
                 io.Int.Input("LoRA数量", default=1, min=0, max=2, socketless=True, optional=True),
             ],
             outputs=[io.Image.Output("图像")],
-            hidden=[io.Hidden.unique_id],
+            hidden=[io.Hidden.unique_id, io.Hidden.dynprompt],
             enable_expand=True,
         )
 
@@ -378,7 +381,9 @@ class MinimaxH3图像高清修复分块(io.ComfyNode):
     def execute(cls, 图像, 模型, CLIP, VAE, LoRA, LoRA强度, 提示词,
                 输出长边, 分块尺寸, 颜色匹配, 种子值, 步数, 采样器, 调度器, 释放模型=False, 视觉编码尺寸="1024",
                 LoRA2="无", LoRA2强度=1.0, LoRA数量=1):
-        required_models = [("模型", "diffusion_models", 模型), ("CLIP", "text_encoders", CLIP), ("VAE", "vae", VAE)]
+        required_models = [(label, folder, value) for label, folder, value in (
+            ("模型", "diffusion_models", 模型), ("CLIP", "text_encoders", CLIP), ("VAE", "vae", VAE),
+        ) if isinstance(value, str)]
         active_loras = [(index, name, strength)
                         for index, (name, strength) in enumerate(((LoRA, LoRA强度), (LoRA2, LoRA2强度)))
                         if index < LoRA数量 and name != "无" and strength != 0]
@@ -389,32 +394,52 @@ class MinimaxH3图像高清修复分块(io.ComfyNode):
                 raise FileNotFoundError(f"找不到{label}模型：{name}。请放入 models/{folder} 或选择已安装的模型。")
         graph = GraphBuilder()
         owner = cls.hidden.unique_id
-        clip = graph.node("CLIPLoader", id="clip", clip_name=CLIP, type="minimax", device="default")
-        vae = graph.node("VAELoader", id="vae", vae_name=VAE)
+        inputs = cls.hidden.dynprompt.get_node(owner)["inputs"]
+        internal = []
+        if isinstance(CLIP, str):
+            clip = graph.node("CLIPLoader", id="clip", clip_name=CLIP, type="minimax", device="default")
+            internal.append(clip)
+            clip = clip.out(0)
+        else:
+            clip = inputs["CLIP"]
+        if isinstance(VAE, str):
+            vae = graph.node("VAELoader", id="vae", vae_name=VAE)
+            internal.append(vae)
+            vae = vae.out(0)
+        else:
+            vae = inputs["VAE"]
         conditions = graph.node(
-            "H3TiledEncodeGH", id="conditions", image=图像, clip=clip.out(0), vae=vae.out(0),
+            "H3TiledEncodeGH", id="conditions", image=图像, clip=clip, vae=vae,
             prompt=提示词, output_long_edge=输出长边, tile_size=分块尺寸, owner=owner,
             vision_size=视觉编码尺寸,
         )
-        model = graph.node("UNETLoader", id="model", unet_name=模型, weight_dtype="default")
+        if isinstance(模型, str):
+            model = graph.node("UNETLoader", id="model", unet_name=模型, weight_dtype="default")
+            if not active_loras:
+                internal.append(model)
+            model = model.out(0)
+        else:
+            model = inputs["模型"]
         for index, name, strength in active_loras:
             model = graph.node(
-                "LoraLoaderModelOnly", id=f"lora{index + 1}", model=model.out(0),
+                "LoraLoaderModelOnly", id=f"lora{index + 1}", model=model,
                 lora_name=name, strength_model=strength,
             )
             model.set_override_display_id(owner)
+            model = model.out(0)
         sampling = graph.node(
-            "H3TiledSampleGH", id="sampling", image=图像, model=model.out(0), vae=vae.out(0),
+            "H3TiledSampleGH", id="sampling", image=图像, model=model, vae=vae,
             conditions=conditions.out(0),
             seed=种子值, steps=步数, sampler_name=采样器, scheduler=调度器, owner=owner,
         )
         finish = graph.node(
             "H3TiledFinishGH", id="finish", image=图像, tiles=sampling.out(0),
             color_match=颜色匹配, owner=owner, release_models=释放模型,
-            model=model.out(0), clip=clip.out(0), vae=vae.out(0),
+            model=model, clip=clip, vae=vae,
+            release_model=isinstance(模型, str), release_clip=isinstance(CLIP, str), release_vae=isinstance(VAE, str),
         )
-        for internal in (clip, vae, conditions, model, sampling, finish):
-            internal.set_override_display_id(owner)
+        for item in (*internal, conditions, sampling, finish):
+            item.set_override_display_id(owner)
         return io.NodeOutput(finish.out(0), expand=graph.finalize())
 
 
@@ -456,6 +481,7 @@ class H3TiledEncodeGH(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="H3TiledEncodeGH", is_dev_only=True,
+            category="💧孤海工具箱/图像",
             inputs=[
                 io.Image.Input("image"), io.Clip.Input("clip"), io.Vae.Input("vae"),
                 io.String.Input("prompt"), io.Int.Input("output_long_edge"), io.Int.Input("tile_size"),
@@ -495,6 +521,7 @@ class H3TiledSampleGH(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="H3TiledSampleGH", is_dev_only=True,
+            category="💧孤海工具箱/图像",
             inputs=[
                 io.Image.Input("image"), io.Model.Input("model"), io.Vae.Input("vae"),
                 H3TileConditions.Input("conditions"),
@@ -546,7 +573,9 @@ class H3TiledSampleGH(io.ComfyNode):
                     tile_number = row * len(xs) + column + 1
                     tile = _decode_tile(vae, tile_reference, sampled_tiles[tile_index], report)
                     sampled_tiles[tile_index] = None
-                    packed = zlib.compress(tile.tobytes(), level=1)
+                    report("分块缓存压缩中...")
+                    compressor = zlib.compressobj(level=1, strategy=zlib.Z_RLE)
+                    packed = compressor.compress(memoryview(tile)) + compressor.flush()
                     repaired.append((torch.frombuffer(bytearray(packed), dtype=torch.uint8), tile.shape))
                     del tile, packed
                     progress.update(1)
@@ -561,17 +590,22 @@ class H3TiledFinishGH(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="H3TiledFinishGH", is_dev_only=True,
+            category="💧孤海工具箱/图像",
             inputs=[
                 io.Image.Input("image"), H3RepairedTiles.Input("tiles"),
                 io.String.Input("color_match"), io.String.Input("owner"),
                 io.Boolean.Input("release_models", default=False),
                 io.Model.Input("model"), io.Clip.Input("clip"), io.Vae.Input("vae"),
+                io.Boolean.Input("release_model", default=True, optional=True),
+                io.Boolean.Input("release_clip", default=True, optional=True),
+                io.Boolean.Input("release_vae", default=True, optional=True),
             ],
             outputs=[io.Image.Output()],
         )
 
     @classmethod
-    def execute(cls, image, tiles, color_match, owner, release_models, model, clip, vae):
+    def execute(cls, image, tiles, color_match, owner, release_models, model, clip, vae,
+                release_model=True, release_clip=True, release_vae=True):
         if color_match not in COLOR_METHODS:
             raise ValueError(f"未知颜色匹配方式：{color_match}")
         output_width, output_height = tiles["output_width"], tiles["output_height"]
@@ -618,7 +652,15 @@ class H3TiledFinishGH(io.ComfyNode):
         tile_number = 0
         del frame, reference, tile_reference, canvas
         if release_models:
-            _release_upscale_models(model, clip.patcher, vae.patcher)
+            patchers = []
+            if release_model:
+                patchers.append(model)
+            if release_clip:
+                patchers.append(clip.patcher)
+            if release_vae:
+                patchers.append(vae.patcher)
+            if patchers:
+                _release_upscale_models(*patchers)
         status = report("修复完成")
         return io.NodeOutput(result, ui={"gh_h3_upscale": [status]})
 

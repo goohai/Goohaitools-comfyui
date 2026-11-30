@@ -29,7 +29,7 @@ class MarriageRegistrationCloth:
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("image",)
     FUNCTION = "execute"
-    CATEGORY = "孤海/结婚登记照"
+    CATEGORY = "💧孤海工具箱/证件照"
 
     # ── 路径与文件列表 ──────────────────────────────
     @classmethod

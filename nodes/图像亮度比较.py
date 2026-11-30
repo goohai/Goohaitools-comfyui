@@ -27,7 +27,7 @@ class 孤海图像亮度比较:
     RETURN_TYPES = ("BOOLEAN",)
     RETURN_NAMES = ("比较结果",)
     FUNCTION = "compare_brightness"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
 
     def calculate_brightness(self, image, mask=None):
         # 转换为PIL图像

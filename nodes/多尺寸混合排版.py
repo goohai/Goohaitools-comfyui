@@ -66,7 +66,7 @@ class MultiSizeLayoutNode_ZH:
 
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "layout_images"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/排版"
 
     def layout_images(self, **kwargs):
         unit = kwargs["单位"]

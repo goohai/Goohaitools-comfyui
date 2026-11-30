@@ -33,7 +33,7 @@ class GoohaiAnyExists:
     RETURN_TYPES = (ANY, "BOOLEAN")
     RETURN_NAMES = ("Any", "布尔")
     FUNCTION = "check"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
 
     @classmethod
     def VALIDATE_INPUTS(cls, input_types):
@@ -173,7 +173,7 @@ class GoohaiRouteBlocker:
     RETURN_TYPES = (ANY,)
     RETURN_NAMES = ("any",)
     FUNCTION = "route"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
 
     @classmethod
     def VALIDATE_INPUTS(cls, input_types):

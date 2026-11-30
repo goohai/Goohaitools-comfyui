@@ -28,7 +28,7 @@ class ImageSaveNode:
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("图像输出",)
     FUNCTION = "save_image"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
 
     def get_next_sequence(self, path, prefix, delimiter, num_digits, img_format):
         pattern = re.compile(

@@ -12,7 +12,7 @@ class 孤海_提取代号定制:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("代号",)
     FUNCTION = "extract_code"
-    CATEGORY = "孤海定制"
+    CATEGORY = "💧孤海工具箱/文本"
 
     def extract_code(self, 文本):
         # 匹配A-H字母（忽略大小写）+ 1-2位数字

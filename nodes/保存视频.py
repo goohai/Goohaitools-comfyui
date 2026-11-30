@@ -79,7 +79,7 @@ class AudioVideoMerger:
     RETURN_NAMES = ("视频",)
     FUNCTION = "merge"
     OUTPUT_NODE = True
-    CATEGORY = "GoohaiTools/视频"
+    CATEGORY = "💧孤海工具箱/视频"
     DESCRIPTION = "将图像序列与音频合并为 H.264 MP4 视频（优化速度版）。"
 
     @staticmethod

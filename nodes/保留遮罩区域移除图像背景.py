@@ -26,7 +26,7 @@ class RemoveBackgroundWithMask:
     RETURN_TYPES = ("IMAGE", "IMAGE", "MASK")
     RETURN_NAMES = ("RGBA图像", "RGB图像", "遮罩")
     FUNCTION = "remove_background"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
     
     def remove_background(self, 图像, 遮罩, 遮罩填充漏洞, 遮罩裁剪, 裁剪系数, 图像描边, 描边颜色):
         # 获取批次大小

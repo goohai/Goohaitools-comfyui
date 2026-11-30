@@ -20,7 +20,7 @@ class MaskBlendOperation:
     RETURN_TYPES = ("MASK", "INT", "INT")
     RETURN_NAMES = ("遮罩", "遮罩宽", "遮罩高")
     FUNCTION = "execute"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
 
     def execute(self, 混合模式, BBOX, 对齐方式, 遮罩1=None, 遮罩2=None):
         # 处理空遮罩情况

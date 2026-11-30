@@ -25,7 +25,7 @@ class GhostSeaSkinColorDifference:
     RETURN_TYPES = ("FLOAT", "BOOLEAN",)
     RETURN_NAMES = ("颜色差值", "S布尔值",)
     FUNCTION = "calculate_difference"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/颜色"
     DESCRIPTION = "比较两张图像的颜色差异，输出饱和度布尔开关"
 
     def calculate_difference(self, 图像1, 图像2, 颜色阈值, 遮罩1=None, 遮罩2=None):

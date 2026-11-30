@@ -28,7 +28,7 @@ class GuHaiMaskDetect:
     RETURN_TYPES = ("BOOLEAN",)
     RETURN_NAMES = ("是否存在遮罩",)
     FUNCTION = "detect"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
 
     def detect(self, 遮罩, 过滤最小值):
         # 将遮罩转为numpy数组

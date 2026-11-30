@@ -19,7 +19,7 @@ class 孤海人脸自动矫正:
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("矫正后的图像",)
     FUNCTION = "process_image"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/证件照"
 
     def 完全旋转(self, img, angle):
         """执行完整图像旋转（不裁剪不填充）"""

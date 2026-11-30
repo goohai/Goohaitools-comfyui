@@ -19,7 +19,7 @@ class 孤海_文件夹数量统计:
     RETURN_TYPES = ("INT",)
     RETURN_NAMES = ("文件夹数量",)
     FUNCTION = "统计"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/文件"
     
     def 统计(self, 文件夹路径, seed):
         # 更新随机种子（即使不使用，也确保每次运行都变化）

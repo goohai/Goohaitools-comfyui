@@ -14,7 +14,7 @@ class SlashConverter:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("路径",)
     FUNCTION = "convert_slash"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/文件"
 
     def convert_slash(self, folder_path):
         # 空路径直接返回

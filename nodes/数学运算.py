@@ -135,7 +135,7 @@ class MathExpressionNode:
     RETURN_TYPES = ("INT", "FLOAT", "INT", "FLOAT", "STRING")
     RETURN_NAMES = ("整数1", "浮点1", "整数2", "浮点2", "？帮助")
     FUNCTION = "calculate"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/数值"
     OUTPUT_NODE = False
 
     @staticmethod

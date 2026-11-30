@@ -28,7 +28,7 @@ class ChildrenStickerRound:
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("图像",)
     FUNCTION = "process"
-    CATEGORY = "孤海定制"
+    CATEGORY = "💧孤海工具箱/排版"
     
     def process(self, 图像, 尺寸, 保留透明通道, 文件名, 保存路径):
         # 只取第一张图像

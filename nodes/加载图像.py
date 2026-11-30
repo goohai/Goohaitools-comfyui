@@ -43,7 +43,7 @@ class LoadImageGoohai:
     RETURN_TYPES = ("IMAGE", "MASK", "STRING")
     RETURN_NAMES = ("图像", "遮罩", "文件名")
     FUNCTION = "load_image"
-    CATEGORY = "image"
+    CATEGORY = "💧孤海工具箱/图像"
 
     @staticmethod
     def _fix_orientation(img):

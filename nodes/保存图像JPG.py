@@ -27,7 +27,7 @@ class SaveImageJPG_GH:
     RETURN_TYPES = ()
     RETURN_NAMES = ()
     FUNCTION = "保存_jpg"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
     OUTPUT_NODE = True
     DESCRIPTION = """保持图像画质不变，保存为体积非常小的JPG格式  
    

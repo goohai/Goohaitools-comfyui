@@ -108,7 +108,7 @@ class GuhaiCustomChildrenStickerLong:
     RETURN_TYPES = ("STRING", "STRING")
     RETURN_NAMES = ("图像路径", "尺寸")
     FUNCTION = "get_selected"
-    CATEGORY = "孤海定制"
+    CATEGORY = "💧孤海工具箱/排版"
     
     def get_selected(self, 模板样式, 拼版尺寸):
         """根据选择输出对应的图像路径（自动转换路径分隔符）和尺寸"""

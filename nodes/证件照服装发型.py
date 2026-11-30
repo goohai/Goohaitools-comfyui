@@ -106,7 +106,7 @@ class IDPhotoClothingSelector_孤海:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("提示词",)
     FUNCTION = "execute"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/证件照"
 
     def execute(self, 风格类型, 提示词输出="", unique_id=None):
         return (提示词输出,)

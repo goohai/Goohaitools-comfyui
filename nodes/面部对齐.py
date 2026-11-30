@@ -54,7 +54,7 @@ class GuHaiFaceAlignment:
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("图像",)
     FUNCTION = "align_faces"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/证件照"
     DESCRIPTION = "通过mediapipe检测人脸并进行面部对齐，自动适配mediapipe 0.10.21-和0.10.30+版本"
 
     def __init__(self):

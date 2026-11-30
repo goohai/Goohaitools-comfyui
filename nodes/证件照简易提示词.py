@@ -24,7 +24,7 @@ class SimpleIDPhotoPrompts:
 
     RETURN_TYPES = ("STRING",)
     FUNCTION = "generate_prompt"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/证件照"
 
     def generate_prompt(self, **kwargs):
         # 设置随机种子

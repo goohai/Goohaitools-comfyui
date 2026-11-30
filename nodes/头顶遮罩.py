@@ -11,7 +11,7 @@ class MaskTopExpansion:
             }
         }
 
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
     FUNCTION = "expand_mask"
     RETURN_TYPES = ("MASK",)
     RETURN_NAMES = ("new_mask",)

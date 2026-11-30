@@ -172,7 +172,7 @@ class GoohaiDisplayAny:
     RETURN_TYPES = (ANY,)
     RETURN_NAMES = ("Any",)
     FUNCTION = "display"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
     OUTPUT_NODE = True
     DESCRIPTION = "展示并原样透传任意输入。有下游连接时按需执行，无下游连接时主动展示。"
 

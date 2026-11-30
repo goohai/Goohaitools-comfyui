@@ -108,7 +108,7 @@ class KontextLoraSwitch:
     RETURN_TYPES = ("STRING", "STRING")
     RETURN_NAMES = ("lora", "prompt")
     FUNCTION = "switch"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/模型"
     
     def switch(self, 功能切换):
         """根据选择输出对应的lora和prompt"""

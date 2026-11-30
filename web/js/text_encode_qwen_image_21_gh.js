@@ -1,7 +1,6 @@
 import { app } from "../../../scripts/app.js";
 
-const NODE_NAME = "TextEncodeQwenImage21GH";
-const MAX_IMAGES = 10;
+const NODE_LIMITS = { TextEncodeQwenImage21GH: 10, MiniMaxH3ImageConditioningGH: 16 };
 const imageName = (index) => `image_${String(index + 1).padStart(2, "0")}`;
 
 const isImageInput = (slot) => /^image_\d+$/.test(String(slot?.name || ""));
@@ -14,9 +13,10 @@ function imageInputs(node) {
 }
 
 function syncImageInputs(node) {
+    const maxImages = NODE_LIMITS[node.comfyClass || node.type];
     let inputs = imageInputs(node);
 
-    while (inputs.length > MAX_IMAGES) {
+    while (inputs.length > maxImages) {
         const last = inputs[inputs.length - 1];
         node.removeInput(last.index);
         inputs = imageInputs(node);
@@ -31,7 +31,7 @@ function syncImageInputs(node) {
     inputs.forEach(({ slot }, index) => {
         if (connected(slot)) lastConnected = index;
     });
-    const targetCount = Math.min(MAX_IMAGES, Math.max(1, lastConnected + 2));
+    const targetCount = Math.min(maxImages, Math.max(1, lastConnected + 2));
 
     while (inputs.length > targetCount) {
         const last = inputs[inputs.length - 1];
@@ -68,10 +68,16 @@ function scheduleSync(node) {
 app.registerExtension({
     name: "goohaitools.text_encode_qwen_image_21_gh",
     async beforeRegisterNodeDef(nodeType, nodeData) {
-        if (nodeData?.name !== NODE_NAME) return;
+        if (!NODE_LIMITS[nodeData?.name]) return;
 
         const originalConfigureNode = nodeType.prototype.configure;
         nodeType.prototype.configure = function (config) {
+            if (nodeData.name === "MiniMaxH3ImageConditioningGH" && config?.inputs) {
+                config.inputs.forEach((input) => {
+                    const match = /^images\.image_(\d+)$/.exec(input.name);
+                    if (match) input.name = imageName(Number(match[1]));
+                });
+            }
             // Core may restore all declared image slots and reorder widget inputs.
             // Keep the saved order before clipboard links reconnect by slot index.
             const inputNames = config?.inputs?.map((input) => input.name);

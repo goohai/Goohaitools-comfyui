@@ -378,7 +378,7 @@ class GHImageVideoComparer:
     RETURN_NAMES = ()
     FUNCTION = "compare"
     OUTPUT_NODE = True
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
     DESCRIPTION = "在节点内以滑动、左右双拼或上下双拼方式对比图像/视频。"
 
     @classmethod

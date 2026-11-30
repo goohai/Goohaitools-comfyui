@@ -19,7 +19,7 @@ class GuHaiMaskCrop:
     RETURN_TYPES = ("IMAGE", "MASK", "BOOLEAN")
     RETURN_NAMES = ("cropped_image", "boundary_mask", "is_out_of_bounds")
     FUNCTION = "process"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
 
     def process(self, image, mask, top_extend, bottom_extend, left_extend, right_extend):
         # 确保输入为单张图像且尺寸匹配

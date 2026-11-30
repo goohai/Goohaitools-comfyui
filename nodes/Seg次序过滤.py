@@ -60,7 +60,7 @@ class 孤海Seg次序过滤:
     RETURN_TYPES = ("SEGS", "MASK")
     RETURN_NAMES = ("Seg", "Mask")
     FUNCTION = "filter_segments"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
     
     def get_segment_area(self, seg) -> float:
         """计算分割区域的面积"""

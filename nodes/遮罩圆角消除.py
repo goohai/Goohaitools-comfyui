@@ -19,7 +19,7 @@ class MaskCornerFixer:
     
     RETURN_TYPES = ("MASK",)
     FUNCTION = "fix_mask_corners"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/遮罩"
     DESCRIPTION = "消除遮罩圆角，保持四条边不变并还原折角"
 
     def fix_mask_corners(self, mask, trim_percent=0.15):

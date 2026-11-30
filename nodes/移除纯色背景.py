@@ -48,7 +48,7 @@ class RemoveSolidBackground:
     RETURN_TYPES = ("IMAGE", "MASK")
     RETURN_NAMES = ("透明背景图像", "遮罩")
     FUNCTION = "remove_background"
-    CATEGORY = "孤海定制"
+    CATEGORY = "💧孤海工具箱/图像"
 
     def remove_background(self, image, 颜色阈值, 边缘采样密度, 移除扩展, 模糊半径):
         # 转换图像格式

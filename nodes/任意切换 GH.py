@@ -21,7 +21,7 @@ class GoohaiAnySwitch:
     RETURN_TYPES = (ANY,)
     RETURN_NAMES = ("any",)
     FUNCTION = "switch"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
     @classmethod
     def VALIDATE_INPUTS(cls, input_types): return True
     @staticmethod

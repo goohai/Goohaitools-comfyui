@@ -28,7 +28,7 @@ class 孤海图像裁剪按比例:
     RETURN_TYPES = ("IMAGE", "INT", "INT", "MASK", "MASK", "BOOLEAN")
     RETURN_NAMES = ("图像", "宽度", "高度", "遮罩", "扩展遮罩", "布尔")
     FUNCTION = "process_image"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/图像"
 
     def process_image(self, 图像, 缩放方法, 比例宽, 比例高, 缩放插值, 缩放模式, 启用填充色, 填充颜色, 自适应旋转, 遮罩=None):
         插值映射 = {

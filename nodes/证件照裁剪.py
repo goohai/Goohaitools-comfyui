@@ -78,7 +78,7 @@ class GuHaiIDPhotoCrop:
     RETURN_TYPES = ("IMAGE", "BOOLEAN", "MASK", "INT")
     RETURN_NAMES = ("裁剪后图像", "是否扩图", "扩展遮罩", "DPI")
     FUNCTION = "crop_face_idphoto"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/证件照"
     DESCRIPTION = "通过mediapipe检测人脸，根据自定义脸部比例和垂直偏移进行证件照裁剪，支持人脸矫正和尺寸控制，不适合人脸占比非常小的全身图。"
 
     def __init__(self):

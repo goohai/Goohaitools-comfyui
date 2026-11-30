@@ -26,7 +26,7 @@ class GH_EffectSwitcher:
     RETURN_TYPES = ("INT",)
     RETURN_NAMES = ("整数",)
     FUNCTION = "switch_effect"
-    CATEGORY = "孤海工具箱"
+    CATEGORY = "💧孤海工具箱/逻辑"
 
     def generate_14_15_seed(self):
         """生成14-15位的随机种子"""
