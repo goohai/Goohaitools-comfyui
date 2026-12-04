@@ -315,7 +315,7 @@ def _decode_tile(vae, reference, samples, report):
         decoded = torch.from_numpy(np.clip(restored, 0, 1)).unsqueeze(0)
     report("像素对齐中...")
     aligned = _align_image(reference, decoded[0].numpy())
-    return np.clip(aligned, 0, 1)
+    return np.ascontiguousarray(np.clip(aligned, 0, 1))
 
 
 class MinimaxH3图像高清修复分块(io.ComfyNode):
@@ -574,6 +574,8 @@ class H3TiledSampleGH(io.ComfyNode):
                     tile = _decode_tile(vae, tile_reference, sampled_tiles[tile_index], report)
                     sampled_tiles[tile_index] = None
                     report("分块缓存压缩中...")
+                    # zlib requires a C-contiguous buffer; finish restores tiles in C order.
+                    tile = np.ascontiguousarray(tile)
                     compressor = zlib.compressobj(level=1, strategy=zlib.Z_RLE)
                     packed = compressor.compress(memoryview(tile)) + compressor.flush()
                     repaired.append((torch.frombuffer(bytearray(packed), dtype=torch.uint8), tile.shape))
