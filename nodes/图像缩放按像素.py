@@ -32,6 +32,9 @@ class 孤海图像缩放按像素:
     CATEGORY = "💧孤海工具箱/图像"
 
     def 执行缩放(self, 图像, 缩放方法, 宽度, 高度, 将边缩放到, 缩放插值, 缩放模式, 执行条件, 启用填充色, 填充颜色, 自适应旋转, 整除数, 遮罩=None):
+        if 图像 is None:
+            return (None, 0, 0, 遮罩, None, False)
+
         img = tensor2pil(图像)
         原宽度, 原高度 = img.size
         

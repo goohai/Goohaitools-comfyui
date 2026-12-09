@@ -46,7 +46,7 @@ class 图像缩放V2_孤海:
             # IMAGE 是固定输出端口；无图像时用黑色占位图保留遮罩处理能力。
             图像 = torch.zeros((batch_size, 原高度, 原宽度, 3), dtype=torch.float32)
         else:
-            raise ValueError("图像和遮罩不能同时为空")
+            return (None, 0, 0, None)
 
         if 遮罩 is not None:
             mask_batch_size = 遮罩.shape[0]
