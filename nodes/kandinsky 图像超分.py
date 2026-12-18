@@ -45,6 +45,7 @@ import os
 import torch
 from torch import nn
 import torch.nn.functional as F
+from safetensors import SafetensorError, safe_open
 
 import comfy.model_management
 import comfy.model_patcher
@@ -587,8 +588,21 @@ KandinskyModel = io.Custom("KANDINSKY_IMAGE_SR")
 
 
 def _model_files():
-    return [name for name in folder_paths.get_filename_list("diffusion_models")
-            if os.path.basename(name).startswith("kandinsky_image_sr") and name.endswith(".safetensors")]
+    files = []
+    for name in folder_paths.get_filename_list("diffusion_models"):
+        if not name.lower().endswith(".safetensors"):
+            continue
+        path = folder_paths.get_full_path("diffusion_models", name)
+        if path is None:
+            continue
+        try:
+            with safe_open(path, framework="pt", device="cpu") as f:
+                metadata = f.metadata()
+        except (OSError, SafetensorError):
+            continue
+        if metadata and metadata.get("model") == "kandinsky_image_sr_2.0":
+            files.append(name)
+    return files
 
 
 def _default_file(files, basename):
