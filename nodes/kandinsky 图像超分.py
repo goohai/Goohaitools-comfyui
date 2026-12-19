@@ -292,7 +292,9 @@ def vae_decode_fast(vae, latent, decoder=None):
     accumulation = torch.backends.cuda.matmul.allow_fp16_accumulation
     torch.backends.cuda.matmul.allow_fp16_accumulation = True  # the kitchen fp16_conv3d path of the fused convolutions
     try:
-        return ((decoder(latent.to(torch.float16)).float() + 1.0) / 2.0).clamp_(0.0, 1.0)
+        decoded = decoder(latent.to(torch.float16)).float()
+        _check_finite(decoded, "VAE decode")
+        return ((decoded + 1.0) / 2.0).clamp_(0.0, 1.0)
     finally:
         torch.backends.cuda.matmul.allow_fp16_accumulation = accumulation
 
@@ -494,11 +496,39 @@ def hann(length, start, end):
     return weights
 
 
-def upscale_image(model, vae, image, factor, creativity, progress):
+def _check_finite(value, stage):
+    if not bool(torch.isfinite(value).all()):
+        raise FloatingPointError(f"Kandinsky ImageSR: {stage} produced NaN/Inf")
+
+
+def _upscale_tile(model, vae, patch, scaling, timestep, t_index, fast, decoder, transformer_options, transformer_memory):
+    device = model.patcher.load_device
+    if fast:
+        latent = vae_encode_fast(vae, patch.to(vae.device)).to(device) * scaling
+    else:
+        latent = vae.encode(patch.movedim(1, -1)).to(device).float() * scaling
+        # Native VAE calls may offload the transformer between tiles.
+        comfy.model_management.load_models_gpu([model.patcher], memory_required=transformer_memory)
+    _check_finite(latent, "VAE encode")
+    with comfy.model_management.cuda_device_context(device):
+        prediction = model.patcher.model(latent.to(model.patcher.model.dtype), t_index, fast,
+                                         transformer_options=transformer_options).float()
+    corrected = latent - timestep * prediction
+    _check_finite(corrected, "transformer")
+    if fast:
+        decoded = vae_decode_fast(vae, (corrected / scaling).to(vae.device), decoder).cpu()
+    else:
+        decoded = vae.decode(corrected / scaling).movedim(-1, 1).cpu()
+    _check_finite(decoded, "VAE decode")
+    if not bool((decoded >= 1.0 / 255.0).any()) and bool((patch >= 1.0 / 255.0).any()):
+        raise FloatingPointError("Kandinsky ImageSR: VAE decode produced an entirely black tile from non-black input")
+    return decoded
+
+
+def upscale_image(model, vae, image, factor, creativity, progress, execution):
     patcher = model.patcher
     device = patcher.load_device
-    fast = device.type == "cuda" and comfy.model_management.supports_dtype(device, torch.float16)
-    dit = patcher.model
+    fast = execution["fast"]
     timestep = CREATIVITY_TIMESTEPS[factor][creativity]
     t_index = model.timestep_index(timestep)
     tile_size, scaling = model.tile_size, model.scaling_factor
@@ -524,17 +554,21 @@ def upscale_image(model, vae, image, factor, creativity, progress):
             comfy.model_management.throw_exception_if_processing_interrupted()
             patch = F.interpolate(pixels[:, :, top:top + tile, left:left + tile], size=(tile_size, tile_size),
                                   mode="bicubic", align_corners=False).clamp_(0, 1)
-            if fast:
-                latent = vae_encode_fast(vae, patch.to(vae.device)).to(device) * scaling
-            else:
-                latent = vae.encode(patch.movedim(1, -1)).to(device).float() * scaling
-            with comfy.model_management.cuda_device_context(device):
-                prediction = dit(latent.to(dit.dtype), t_index, fast, transformer_options=transformer_options).float()
-            corrected = latent - timestep * prediction
-            if fast:
-                decoded = vae_decode_fast(vae, (corrected / scaling).to(vae.device), decoder).cpu()
-            else:
-                decoded = vae.decode(corrected / scaling).movedim(-1, 1).cpu()
+            decoded = None
+            try:
+                decoded = _upscale_tile(model, vae, patch, scaling, timestep, t_index, fast, decoder,
+                                        transformer_options, transformer_memory)
+            except (RuntimeError, FloatingPointError) as error:
+                if not fast or isinstance(error, torch.OutOfMemoryError):
+                    raise
+                log.warning("Kandinsky ImageSR: fast failed (%s); retrying with exact for the rest of this run", error)
+                execution["fast"] = fast = False
+                decoder = None
+                transformer_options["image_sr_cache"].clear()
+            if decoded is None:
+                # Retry outside the exception handler so failed fast tensors can be released.
+                decoded = _upscale_tile(model, vae, patch, scaling, timestep, t_index, False, None,
+                                        transformer_options, transformer_memory)
             weight = (hann(tile_size, row == 0, row == len(tops) - 1)[:, None]
                       * hann(tile_size, column == 0, column == len(lefts) - 1)[None, :])[None, None]
             y, x = top * factor, left * factor
@@ -556,6 +590,14 @@ def upscale(model, vae, images, input_long_edge, factor, creativity):
         raise ValueError("创造力必须在 0～8 之间。")
     if factor not in (2, 4, 8, 16):
         raise ValueError("放大倍数必须是2x、4x、8x或16x。")
+    _check_finite(images, "input")
+    device = model.patcher.load_device
+    fast = device.type == "cuda" and comfy.model_management.supports_dtype(device, torch.float16)
+    # Blackwell (RTX 50, sm_120/121): avoid the reported fp16 fast-path black output on torch 2.9.1+cu130.
+    if fast and torch.cuda.get_device_capability(device)[0] == 12:
+        fast = False
+        log.info("Kandinsky ImageSR: using exact on this Blackwell GPU to avoid fast-path black output")
+    execution = {"fast": fast}
     width, height = images.shape[2], images.shape[1]
     output_size, stages = plan_upscale(width, height, input_long_edge, factor, creativity)
     total = 0
@@ -578,9 +620,11 @@ def upscale(model, vae, images, input_long_edge, factor, creativity):
         for stage_width, stage_height, stage_factor, strength in stages:
             comfy.model_management.throw_exception_if_processing_interrupted()
             working = resize(working, stage_width, stage_height)
-            working = upscale_image(model, vae, working[0], stage_factor, strength, progress).unsqueeze(0)
+            working = upscale_image(model, vae, working[0], stage_factor, strength, progress, execution).unsqueeze(0)
         output = resize(working, *output_size)[0]
-        outputs.append(restore_alpha(output, alpha, foreground, background) if rgba_output else output)
+        output = restore_alpha(output, alpha, foreground, background) if rgba_output else output
+        _check_finite(output, "output")
+        outputs.append(output)
     return torch.stack(outputs)
 
 
