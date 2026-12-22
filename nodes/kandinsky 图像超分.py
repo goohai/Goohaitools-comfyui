@@ -65,6 +65,20 @@ from comfy_execution.graph_utils import GraphBuilder
 
 
 RMS_EPS = torch.finfo(torch.float32).eps
+SEED_LATENT_NOISE = 0.003
+_SEED_MASK = (1 << 64) - 1
+
+
+def _derive_seed(seed, *coordinates):
+    """Mix a user seed with batch/stage/tile coordinates into a signed 63-bit torch seed."""
+    value = (int(seed) + 0x9E3779B97F4A7C15) & _SEED_MASK
+    for coordinate in coordinates:
+        value ^= (int(coordinate) + 0x9E3779B97F4A7C15 + ((value << 6) & _SEED_MASK) + (value >> 2)) & _SEED_MASK
+        value = (value * 0xBF58476D1CE4E5B9) & _SEED_MASK
+        value ^= value >> 27
+    value = (value * 0x94D049BB133111EB) & _SEED_MASK
+    value ^= value >> 31
+    return value & 0x7FFFFFFFFFFFFFFF
 
 
 def modulated_norm(norm, x, shift, scale):
@@ -91,6 +105,23 @@ def rope(x, freqs):
 
 
 class SelfAttention(k5.SelfAttention):
+    def __init__(self, num_channels, head_dim, operation_settings=None, inner_dim=None):
+        super().__init__(num_channels, head_dim, operation_settings=operation_settings)
+        inner_dim = num_channels if inner_dim is None else int(inner_dim)
+        if inner_dim <= 0 or inner_dim % head_dim:
+            raise ValueError(f"attention inner dimension {inner_dim} is not divisible by head dimension {head_dim}")
+        if inner_dim == num_channels:
+            return
+
+        operations = operation_settings.get("operations")
+        device = operation_settings.get("device")
+        dtype = operation_settings.get("dtype")
+        self.num_heads = inner_dim // head_dim
+        self.to_query = operations.Linear(num_channels, inner_dim, bias=True, device=device, dtype=dtype)
+        self.to_key = operations.Linear(num_channels, inner_dim, bias=True, device=device, dtype=dtype)
+        self.to_value = operations.Linear(num_channels, inner_dim, bias=True, device=device, dtype=dtype)
+        self.out_layer = operations.Linear(inner_dim, num_channels, bias=True, device=device, dtype=dtype)
+
     def _compute_qk(self, x, freqs, proj_fn, norm_fn):
         result = proj_fn(x).view(*x.shape[:-1], self.num_heads, -1)
         return rope(norm_fn(result.float()).type_as(result), freqs)
@@ -114,19 +145,37 @@ class SelfAttention(k5.SelfAttention):
 
 
 class Block(nn.Module):
-    def __init__(self, model_dim, time_dim, ff_dim, head_dim, num_timesteps, operation_settings):
+    def __init__(self, model_dim, time_dim, ff_dim, head_dim, num_timesteps, operation_settings,
+                 inner_dim=None, baked_visual_modulation=False):
         super().__init__()
         operations, device, dtype = (operation_settings.get(k) for k in ("operations", "device", "dtype"))
-        self.visual_modulation = k5.Modulation(time_dim, model_dim, 9, operation_settings=operation_settings)
+        self.baked_visual_modulation = bool(baked_visual_modulation)
+        if self.baked_visual_modulation:
+            self.visual_modulation_table = nn.Parameter(
+                torch.empty(num_timesteps, 6 * model_dim, device=device, dtype=dtype),
+                requires_grad=False,
+            )
+        else:
+            self.visual_modulation = k5.Modulation(time_dim, model_dim, 9, operation_settings=operation_settings)
         self.self_attention_norm = operations.LayerNorm(model_dim, elementwise_affine=False, device=device, dtype=dtype)
-        self.self_attention = SelfAttention(model_dim, head_dim, operation_settings=operation_settings)
+        self.self_attention = SelfAttention(
+            model_dim, head_dim, operation_settings=operation_settings, inner_dim=inner_dim
+        )
         self.feed_forward_norm = operations.LayerNorm(model_dim, elementwise_affine=False, device=device, dtype=dtype)
         self.feed_forward = k5.FeedForward(model_dim, ff_dim, operation_settings=operation_settings)
         self.xattn_bias_table = nn.Parameter(torch.empty(num_timesteps, model_dim, device=device, dtype=torch.float32), requires_grad=False)
 
     def forward(self, x, time_embed, freqs, t_index, fast=False, transformer_options={}):
-        attn, _, ff = modulation(self.visual_modulation, time_embed, x.dtype,
-                                 transformer_options.get("image_sr_cache")).unsqueeze(1).chunk(3, dim=-1)
+        if self.baked_visual_modulation:
+            table = self.visual_modulation_table[t_index]
+            if table.ndim == 1:
+                table = table.unsqueeze(0)
+            if table.shape[0] != x.shape[0]:
+                table = table.expand(x.shape[0], -1)
+            attn, ff = table.unsqueeze(1).chunk(2, dim=-1)
+        else:
+            attn, _, ff = modulation(self.visual_modulation, time_embed, x.dtype,
+                                     transformer_options.get("image_sr_cache")).unsqueeze(1).chunk(3, dim=-1)
         shift, scale, gate = attn.chunk(3, dim=-1)
         ff_shift, ff_scale, ff_gate = ff.chunk(3, dim=-1)
         cache = transformer_options.get("image_sr_cache")
@@ -174,15 +223,25 @@ def rope_freqs(axes_dims, grid, device):
 
 class KandinskyImageSR(nn.Module):
     def __init__(self, in_visual_dim=16, out_visual_dim=16, time_dim=512, patch_size=(1, 2, 2), model_dim=2560, ff_dim=10240,
-                 num_visual_blocks=50, axes_dims=(32, 48, 48), num_timesteps=19, device=None, dtype=None, operations=None):
+                 num_visual_blocks=50, axes_dims=(32, 48, 48), num_timesteps=19, attention_heads=None,
+                 baked_visual_modulation=False, device=None, dtype=None, operations=None):
         super().__init__()
         operation_settings = {"operations": operations, "device": device, "dtype": dtype}
         self.patch_size = tuple(patch_size)
         self.axes_dims = tuple(axes_dims)
         self.dtype = dtype
+        head_dim = sum(self.axes_dims)
+        if attention_heads is None:
+            if model_dim % head_dim:
+                raise ValueError(f"model dimension {model_dim} is not divisible by head dimension {head_dim}")
+            attention_heads = model_dim // head_dim
+        attention_heads = int(attention_heads)
+        inner_dim = attention_heads * head_dim
         self.visual_embeddings = k5.VisualEmbeddings(math.prod(patch_size) * in_visual_dim, model_dim, self.patch_size, operation_settings=operation_settings)
         self.visual_transformer_blocks = nn.ModuleList(
-            [Block(model_dim, time_dim, ff_dim, sum(axes_dims), num_timesteps, operation_settings) for _ in range(num_visual_blocks)])
+            [Block(model_dim, time_dim, ff_dim, head_dim, num_timesteps, operation_settings,
+                   inner_dim=inner_dim, baked_visual_modulation=baked_visual_modulation)
+             for _ in range(num_visual_blocks)])
         self.out_layer = OutLayer(model_dim, time_dim, out_visual_dim, self.patch_size, operation_settings=operation_settings)
         self.time_embed_table = nn.Parameter(torch.empty(num_timesteps, time_dim, device=device, dtype=torch.float32), requires_grad=False)
 
@@ -225,19 +284,82 @@ class _OpsConfig:
 class ImageSR:
     """The loaded transformer in its patcher, with the release settings read from the file's metadata."""
 
-    def __init__(self, patcher, metadata):
+    def __init__(self, patcher, baked_timesteps, default_timesteps=None, tile_size=1024,
+                 overlap=0.25, scaling_factor=0.3611):
         self.patcher = patcher
-        self.baked_timesteps = json.loads(metadata["baked_timesteps"])
-        self.default_timesteps = {int(k): v for k, v in json.loads(metadata["default_timesteps"]).items()}
-        self.tile_size = int(metadata["tile_size"])
-        self.overlap = float(metadata["overlap"])
-        self.scaling_factor = float(metadata["vae_scaling_factor"])
+        self.baked_timesteps = [float(value) for value in baked_timesteps]
+        self.default_timesteps = {int(k): float(v) for k, v in (default_timesteps or {}).items()}
+        self.tile_size = int(tile_size)
+        self.overlap = float(overlap)
+        self.scaling_factor = float(scaling_factor)
 
     def timestep_index(self, timestep):
         for i, t in enumerate(self.baked_timesteps):
             if abs(t - timestep) <= 1e-6:
                 return i
         raise ValueError(f"timestep {timestep} is not baked into this model; available: {self.baked_timesteps}")
+
+
+def _parse_model_metadata(metadata):
+    """Return architecture and pipeline settings for both compatible model families."""
+    if not metadata:
+        raise ValueError("模型缺少 safetensors 元数据，不是受支持的 Kandinsky ImageSR 模型。")
+
+    if metadata.get("model") == "kandinsky_image_sr_2.0":
+        # PedroMarinhoDev/ComfyUI-KandinskySR repackaged unbaked-modulation weights.
+        try:
+            arch = json.loads(metadata["architecture"])
+            baked_timesteps = json.loads(metadata["baked_timesteps"])
+        except (KeyError, TypeError, json.JSONDecodeError) as error:
+            raise ValueError("模型元数据不完整，无法读取 architecture 或 baked_timesteps。") from error
+        default_timesteps = json.loads(metadata.get("default_timesteps", "{}"))
+        if not isinstance(default_timesteps, dict):
+            raise ValueError("模型中的 default_timesteps 配置不是 JSON 对象。")
+        tile_size = int(metadata.get("tile_size", 1024))
+        overlap = float(metadata.get("overlap", 0.25))
+        scaling_factor = float(metadata.get("vae_scaling_factor", 0.3611))
+    else:
+        # kandinskylab / LVNodes baked single-file weights (BF16, INT8 ConvRot, W4A8 ConvRot).
+        config = metadata.get("kandinsky-imagesr.transformer_config") or metadata.get("config")
+        if not config:
+            raise ValueError("模型不是受支持的 Kandinsky ImageSR 权重：缺少 transformer 配置。")
+        try:
+            arch = json.loads(config) if isinstance(config, str) else dict(config)
+        except (TypeError, ValueError) as error:
+            raise ValueError("模型中的 transformer 配置不是有效 JSON。") from error
+        if not isinstance(arch, dict):
+            raise ValueError("模型中的 transformer 配置不是 JSON 对象。")
+        class_name = arch.get("_class_name")
+        if class_name and class_name != "KandinskyImageSRBakedTransformer3DModel":
+            raise ValueError(f"不支持的 Kandinsky ImageSR 模型类：{class_name}")
+        baked_timesteps = arch.get("baked_timesteps")
+        pipeline = metadata.get("pipeline", {})
+        try:
+            pipeline = json.loads(pipeline) if isinstance(pipeline, str) else dict(pipeline or {})
+        except (TypeError, ValueError) as error:
+            raise ValueError("模型中的 pipeline 配置不是有效 JSON。") from error
+        if not isinstance(pipeline, dict):
+            raise ValueError("模型中的 pipeline 配置不是 JSON 对象。")
+        default_timesteps = pipeline.get("one_step_t_by_factor", {})
+        tile_size = int(pipeline.get("tile_size", 1024))
+        overlap = float(pipeline.get("overlap", 0.25))
+        scaling_factor = float(metadata.get("vae_scaling_factor", 0.3611))
+
+    if not isinstance(arch, dict) or not baked_timesteps:
+        raise ValueError("模型缺少有效的 transformer 架构或 baked_timesteps。")
+    if arch.get("visual_cond", False):
+        raise ValueError("不支持 visual_cond checkpoints。")
+    if arch.get("attention_type", "regular") != "regular":
+        raise ValueError("仅支持 Kandinsky ImageSR 的 regular attention。")
+
+    return {
+        "arch": arch,
+        "baked_timesteps": [float(value) for value in baked_timesteps],
+        "default_timesteps": default_timesteps,
+        "tile_size": tile_size,
+        "overlap": overlap,
+        "scaling_factor": scaling_factor,
+    }
 
 
 def load_model(path, dtype=torch.bfloat16, state_dict=None, metadata=None):
@@ -247,19 +369,24 @@ def load_model(path, dtype=torch.bfloat16, state_dict=None, metadata=None):
     offload_device = comfy.model_management.unet_offload_device()
     if state_dict is None:
         state_dict, metadata = comfy.utils.load_torch_file(path, return_metadata=True)
-    if not metadata or metadata.get("model") != "kandinsky_image_sr_2.0":
-        raise ValueError(f"{os.path.basename(path)} 不是兼容的 Kandinsky ImageSR 2.0 模型，请选择 bf16 或 int8_convrot safetensors 文件")
-    arch = json.loads(metadata["architecture"])
-    if arch.pop("visual_cond"):
-        raise ValueError("visual_cond checkpoints are not supported")
-    arch.pop("baked_latent_size")
+    spec = _parse_model_metadata(metadata)
+    arch = dict(spec["arch"])
+    arch.pop("_class_name", None)
+    arch.pop("visual_cond", None)
+    arch.pop("attention_type", None)
+    arch.pop("baked_timesteps", None)
+    arch.pop("baked_latent_size", None)
+    attention_heads = arch.pop("attention_heads", None)
+    baked_visual_modulation = bool(arch.pop("baked_visual_modulation", False))
 
     # the norms run in float32 over bf16 weights, so the ops cast per call
     operations = comfy.ops.manual_cast
     quant_config = comfy.utils.detect_layer_quantization(state_dict, "")
     if quant_config is not None:
         operations = comfy.ops.pick_operations(dtype, dtype, load_device=load_device, model_config=_OpsConfig(quant_config))
-    model = KandinskyImageSR(**arch, num_timesteps=len(json.loads(metadata["baked_timesteps"])),
+    model = KandinskyImageSR(**arch, num_timesteps=len(spec["baked_timesteps"]),
+                             attention_heads=attention_heads,
+                             baked_visual_modulation=baked_visual_modulation,
                              device=offload_device, dtype=dtype, operations=operations)
     comfy.model_management.archive_model_dtypes(model)
     # attribute access on purpose: main.py rebinds CoreModelPatcher to the dynamic patcher after imports
@@ -267,7 +394,8 @@ def load_model(path, dtype=torch.bfloat16, state_dict=None, metadata=None):
     model.load_state_dict(state_dict, strict=True, assign=patcher.is_dynamic())
     log.info("Kandinsky ImageSR: loaded %s (%.1f GB)", os.path.basename(path),
              sum(t.numel() * t.element_size() for t in state_dict.values()) / 2**30)
-    return ImageSR(patcher, metadata)
+    return ImageSR(patcher, spec["baked_timesteps"], spec["default_timesteps"],
+                   spec["tile_size"], spec["overlap"], spec["scaling_factor"])
 
 
 def _fused_view(module):
@@ -501,7 +629,8 @@ def _check_finite(value, stage):
         raise FloatingPointError(f"Kandinsky ImageSR: {stage} produced NaN/Inf")
 
 
-def _upscale_tile(model, vae, patch, scaling, timestep, t_index, fast, decoder, transformer_options, transformer_memory):
+def _upscale_tile(model, vae, patch, scaling, timestep, t_index, fast, decoder, transformer_options, transformer_memory,
+                  seed=None, row=0, column=0):
     device = model.patcher.load_device
     if fast:
         latent = vae_encode_fast(vae, patch.to(vae.device)).to(device) * scaling
@@ -509,6 +638,11 @@ def _upscale_tile(model, vae, patch, scaling, timestep, t_index, fast, decoder, 
         latent = vae.encode(patch.movedim(1, -1)).to(device).float() * scaling
         # Native VAE calls may offload the transformer between tiles.
         comfy.model_management.load_models_gpu([model.patcher], memory_required=transformer_memory)
+    if seed is not None:
+        tile_seed = _derive_seed(seed, row, column)
+        generator = torch.Generator(device="cpu").manual_seed(tile_seed)
+        noise = torch.randn(latent.shape, generator=generator, dtype=torch.float32).to(device=device, dtype=latent.dtype)
+        latent = latent + noise * SEED_LATENT_NOISE
     _check_finite(latent, "VAE encode")
     with comfy.model_management.cuda_device_context(device):
         prediction = model.patcher.model(latent.to(model.patcher.model.dtype), t_index, fast,
@@ -525,7 +659,7 @@ def _upscale_tile(model, vae, patch, scaling, timestep, t_index, fast, decoder, 
     return decoded
 
 
-def upscale_image(model, vae, image, factor, creativity, progress, execution):
+def upscale_image(model, vae, image, factor, creativity, progress, execution, seed=None):
     patcher = model.patcher
     device = patcher.load_device
     fast = execution["fast"]
@@ -557,7 +691,7 @@ def upscale_image(model, vae, image, factor, creativity, progress, execution):
             decoded = None
             try:
                 decoded = _upscale_tile(model, vae, patch, scaling, timestep, t_index, fast, decoder,
-                                        transformer_options, transformer_memory)
+                                        transformer_options, transformer_memory, seed, row, column)
             except (RuntimeError, FloatingPointError) as error:
                 if not fast or isinstance(error, torch.OutOfMemoryError):
                     raise
@@ -568,7 +702,7 @@ def upscale_image(model, vae, image, factor, creativity, progress, execution):
             if decoded is None:
                 # Retry outside the exception handler so failed fast tensors can be released.
                 decoded = _upscale_tile(model, vae, patch, scaling, timestep, t_index, False, None,
-                                        transformer_options, transformer_memory)
+                                        transformer_options, transformer_memory, seed, row, column)
             weight = (hann(tile_size, row == 0, row == len(tops) - 1)[:, None]
                       * hann(tile_size, column == 0, column == len(lefts) - 1)[None, :])[None, None]
             y, x = top * factor, left * factor
@@ -582,7 +716,7 @@ def upscale_image(model, vae, image, factor, creativity, progress, execution):
     return accumulator[0, :, :height * factor, :width * factor].movedim(0, -1)
 
 
-def upscale(model, vae, images, input_long_edge, factor, creativity):
+def upscale(model, vae, images, input_long_edge, factor, creativity, seed=0):
     validate_vae(vae)
     if images.ndim != 4 or images.shape[-1] not in (3, 4) or min(images.shape[:3]) < 1:
         raise ValueError("Kandinsky 图像超分需要非空 RGB 或 RGBA 图像（IMAGE）。")
@@ -607,20 +741,23 @@ def upscale(model, vae, images, input_long_edge, factor, creativity):
     progress = comfy.utils.ProgressBar(images.shape[0] * total)
     log.info("Kandinsky GH: %dx%d → %dx%d; %s", width, height, *output_size,
              " → ".join(f"输入{w}x{h}, {scale}x, 创造力{strength}" for w, h, scale, strength in stages))
+    if int(seed):
+        log.info("Kandinsky ImageSR: latent seed %d", int(seed))
     outputs = []
     transparent = [bool((image[..., 3] < 0.99).any()) for image in images] if images.shape[-1] == 4 else [False] * images.shape[0]
     rgba_output = any(transparent)
-    for image, has_alpha in zip(images, transparent):
+    for batch_index, (image, has_alpha) in enumerate(zip(images, transparent)):
         alpha = image[..., 3].to(device="cpu", dtype=torch.float32).clamp(0, 1) if has_alpha else None
         working = image[..., :3].unsqueeze(0).to(device="cpu", dtype=torch.float32)
         foreground = working[0] if has_alpha else None
         background = alpha_background(foreground, alpha) if has_alpha else None
         if has_alpha:
             working = working * alpha[None, ..., None] + background * (1.0 - alpha[None, ..., None])
-        for stage_width, stage_height, stage_factor, strength in stages:
+        for stage_index, (stage_width, stage_height, stage_factor, strength) in enumerate(stages):
             comfy.model_management.throw_exception_if_processing_interrupted()
             working = resize(working, stage_width, stage_height)
-            working = upscale_image(model, vae, working[0], stage_factor, strength, progress, execution).unsqueeze(0)
+            stage_seed = _derive_seed(seed, stage_index, batch_index) if int(seed) else None
+            working = upscale_image(model, vae, working[0], stage_factor, strength, progress, execution, stage_seed).unsqueeze(0)
         output = resize(working, *output_size)[0]
         output = restore_alpha(output, alpha, foreground, background) if rgba_output else output
         _check_finite(output, "output")
@@ -642,11 +779,11 @@ def _model_files():
         try:
             with safe_open(path, framework="pt", device="cpu") as f:
                 metadata = f.metadata()
-        except (OSError, SafetensorError):
+            _parse_model_metadata(metadata)
+        except (OSError, SafetensorError, ValueError):
             continue
-        if metadata and metadata.get("model") == "kandinsky_image_sr_2.0":
-            files.append(name)
-    return files
+        files.append(name)
+    return sorted(set(files))
 
 
 def _default_file(files, basename):
@@ -659,7 +796,7 @@ class 加载kandinsky模型(io.ComfyNode):
         files = _model_files()
         return io.Schema(
             node_id="加载kandinsky模型", category="💧孤海工具箱/图像",
-            description="加载 Kandinsky ImageSR 2.0 bf16/int8 模型，接口兼容原 Kandinsky Image SR 节点。",
+            description="加载 Kandinsky ImageSR 模型，支持 BF16、INT8 ConvRot 与 W4A8 (INT4) 权重。",
             inputs=[io.Combo.Input("模型", options=files,
                                    default=_default_file(files, "kandinsky_image_sr_2.0_bf16.safetensors"))],
             outputs=[KandinskyModel.Output("模型")],
@@ -688,6 +825,10 @@ class Kandinsky图像超分(io.ComfyNode):
                 io.Int.Input("创造力", default=4, min=0, max=8, socketless=True),
                 io.Int.Input("输入长边", default=1024, min=0, max=2048, step=128,
                              display_mode=io.NumberDisplay.slider),
+                io.Int.Input("种子", default=0, min=0, max=0xffffffffffffffff,
+                             control_after_generate=io.ControlAfterGenerate.randomize,
+                             socketless=True, optional=True,
+                             tooltip="0 保持原始确定性结果；非 0 种子会为每个瓦片加入极小的潜空间扰动，产生可复现的细节变化。"),
             ],
             outputs=[io.Image.Output("图像")],
             hidden=[io.Hidden.unique_id, io.Hidden.dynprompt], enable_expand=True,
@@ -699,9 +840,11 @@ class Kandinsky图像超分(io.ComfyNode):
         return True
 
     @classmethod
-    def execute(cls, image, 模型, VAE, 放大倍数, 创造力, 输入长边):
+    def execute(cls, image, 模型, VAE, 放大倍数, 创造力, 输入长边, 种子=0):
         if not isinstance(模型, str) and not isinstance(VAE, str):
-            return io.NodeOutput(upscale(模型, VAE, image, 输入长边, {"2x": 2, "4x": 4, "8x": 8, "16x": 16}[放大倍数], 创造力))
+            return io.NodeOutput(upscale(
+                模型, VAE, image, 输入长边, {"2x": 2, "4x": 4, "8x": 8, "16x": 16}[放大倍数], 创造力, 种子
+            ))
         graph = GraphBuilder()
         owner = cls.hidden.unique_id
         inputs = cls.hidden.dynprompt.get_node(owner)["inputs"]
@@ -719,7 +862,8 @@ class Kandinsky图像超分(io.ComfyNode):
             vae = inputs["VAE"]
         # Reuse this node after resolving the loaders; no separately registered executor is needed.
         run = graph.node("Kandinsky图像超分", id="upscale", image=inputs["image"], 模型=model, VAE=vae,
-                         放大倍数=放大倍数, 输入长边=max(0, min(2048, int(输入长边))), 创造力=创造力)
+                         放大倍数=放大倍数, 输入长边=max(0, min(2048, int(输入长边))), 创造力=创造力,
+                         种子=max(0, min(0xffffffffffffffff, int(种子))))
         run.set_override_display_id(owner)
         return io.NodeOutput(run.out(0), expand=graph.finalize())
 
